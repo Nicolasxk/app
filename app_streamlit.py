@@ -89,13 +89,15 @@ if executar:
 
         # Capturar saída em tempo real DENTRO DE UM EXPANDER
         with st.expander("📜 Ver logs de execução em tempo real..."):
-            output_placeholder = st.empty()
+            # 1. Crie o placeholder para a caixa de texto FORA do loop
+            log_text_area = st.empty()
+            
             while True:
                 line = process.stdout.readline()
                 if not line:
                     break
                 stdout_buffer.write(line)
-                output_placeholder.text_area("Log:", stdout_buffer.getvalue(), height=300, key="log_output")
+                log_text_area.text_area("Log:", value=stdout_buffer.getvalue(), height=300, key="log_output")
         
         process.wait()
         # O placeholder de progresso agora fica fora do expander, para ser sempre visível
