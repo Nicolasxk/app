@@ -46,8 +46,8 @@ def initialize_app():
     subprocess.run(['pip', 'install', 'pypdf'], check=True, capture_output=True, text=True)
     print("pypdf instalado com sucesso.")
     except subprocess.CalledProcessError as e:
-    print(f"ERRO durante a instalação do pypdf: {e.stderr}")
-    print("Por favor, verifique a conexão com a internet ou tente novamente.")
+        print(f"ERRO durante a instalação do pypdf: {e.stderr}")
+        print("Por favor, verifique a conexão com a internet ou tente novamente.")
     sys.exit(1) # Sai do script se a instalação falhar
 
     # Importações após a instalação para garantir que as libs estejam disponíveis
