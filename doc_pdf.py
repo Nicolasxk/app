@@ -23,25 +23,12 @@ except ImportError:
 
 # --- Funções de Inicialização e Instalação ---
 def initialize_app():
-    print("Iniciando app, isso pode levar alguns minutos para instalar as dependências necessárias...")
-    print("-" * 50)
-
-    # A instalação do LibreOffice agora é feita pelo packages.txt do Streamlit
-
-    try:
-        print("Instalando biblioteca 'pypdf' para manipulação de PDF...")
-        subprocess.run(['pip', 'install', 'pypdf'], check=True, capture_output=True, text=True)
-        print("pypdf instalado com sucesso.")
-    except subprocess.CalledProcessError as e:
-        print(f"ERRO durante a instalação do pypdf: {e.stderr}")
-        print("Por favor, verifique a conexão com a internet ou tente novamente.")
-        sys.exit(1) # Sai do script se a instalação falhar
-
-    # Importações após a instalação para garantir que as libs estejam disponíveis
+    # As dependências (pypdf, etc.) são instaladas pelo requirements.txt
+    # As importações podem ser feitas diretamente
     from pypdf import PdfWriter, PdfReader
-    print("-" * 50)
+    
     print("Configuração inicial concluída. Iniciando...")
-    return PdfWriter, PdfReader # Retorna as classes necessárias
+    return PdfWriter, PdfReader
 
 # ---FUNÇÃO PARA REMOVER PÁGINAS EM BRANCO ---
 def remove_blank_pages(pdf_path):
