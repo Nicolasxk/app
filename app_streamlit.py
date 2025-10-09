@@ -6,193 +6,241 @@ import shutil
 import base64
 from pathlib import Path
 
+# --- Configurações da Página e Estilos ---
 st.set_page_config(page_title="Conversor DOC/PDF", page_icon="📄", layout="centered")
 
-def clear_file_uploader_state():
-    """
-    Callback para limpar o estado do file_uploader.
-    É chamado sempre que a operação principal é alterada.
-    """
-    if 'file_uploader' in st.session_state:
-        st.session_state['file_uploader'] = []
+# Injeta CSS customizado para um design mais moderno
+st.markdown("""
+<style>
+    /* Estilo do container principal */
+    .stApp {
+        background-color: #f0f2f6;
+    }
+    /* Estilo de "card" para agrupar os passos */
+    .card {
+        background-color: #ffffff;
+        border-radius: 10px;
+        padding: 25px;
+        margin-bottom: 20px;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        border: 1px solid #e6e6e6;
+    }
+    /* Estilo do botão principal */
+    .stButton>button {
+        width: 100%;
+        border-radius: 8px;
+        padding: 12px 0;
+        font-size: 1.1em;
+        font-weight: bold;
+        background-color: #007bff;
+        color: white;
+        border: none;
+    }
+    .stButton>button:hover {
+        background-color: #0056b3;
+        color: white;
+    }
+    /* Oculta o cabeçalho e rodapé padrão do Streamlit */
+    header, footer {
+        visibility: hidden;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+# --- Funções Auxiliares ---
 
 def trigger_download(file_path):
-    """
-    Gera os componentes HTML e JavaScript necessários para iniciar
-    o download de um arquivo automaticamente.
-    """
+    """Gera o script para iniciar o download de um arquivo automaticamente."""
     with open(file_path, "rb") as f:
         data = f.read()
     b64 = base64.b64encode(data).decode()
     
-    href = f'<a href="data:application/octet-stream;base64,{b64}" download="{os.path.basename(file_path)}" id="autodownload-link" style="display: none;">Link</a>'
-    
-    # Versão corrigida e mais segura do script, sem usar """
+    href = f'<a href="data:application/octet-stream;base64,{b64}" download="{os.path.basename(file_path)}" id="autodownload-link" style="display: none;"></a>'
     js_script = (
         '<script>'
         '    setTimeout(function() {'
         "        var link = document.getElementById('autodownload-link');"
-        '        if (link) {'
-        '            link.click();'
-        '        }'
+        '        if (link) { link.click(); }'
         '    }, 1000);'
         '</script>'
     )
-    
     st.markdown(href, unsafe_allow_html=True)
     st.html(js_script)
 
-st.title("📄 Conversor e Organizador de Documentos")
-st.divider()
+def process_files(chosen_option_number, output_filename, uploaded_files):
+    """Executa o script de backend e retorna os resultados."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        temp_path = Path(temp_dir)
+        for file in uploaded_files:
+            with open(temp_path / file.name, "wb") as f:
+                f.write(file.getbuffer())
 
-# --- PASSO 1: Escolher a Operação ---
-st.subheader("Passo 1: Escolha a operação desejada")
-opcoes = {
-    "1. Converter Word → PDFs Individuais e Compactar (ZIP)": "1",
-    "2. Converter Word → PDFs e Unir em um Único PDF": "2",
-    "3. Apenas Unir PDFs Existentes": "3",
-    "4. Apenas Converter Word → PDFs Individuais (sem unir ou compactar)": "4"
-}
-chosen_option_label = st.radio(
-    "Selecione uma opção:",
-    list(opcoes.keys()),
-    on_change=clear_file_uploader_state
-)
-chosen_option_number = opcoes[chosen_option_label]
+        source_script_path = Path(__file__).parent / "doc_pdf.py"
+        if source_script_path.exists():
+            shutil.copy(source_script_path, temp_path)
+        else:
+            return {'error': "Erro crítico: O arquivo doc_pdf.py não foi encontrado no repositório."}
 
-# --- PASSO 2: Nomear o Arquivo ---
-output_filename = ""
-if chosen_option_number in ["1", "2", "3"]:
-    st.subheader("Passo 2: Dê um nome ao arquivo final")
-    default_name = ""
-    if chosen_option_number == "1":
-        default_name = "Documentos_Compactados.zip"
-    elif chosen_option_number in ["2", "3"]:
-        default_name = "Documentos_Unidos.pdf"
-    
-    output_filename = st.text_input("Nome do arquivo de saída:", value=default_name)
-
-# --- PASSO 3: Fazer Upload ---
-st.subheader("Passo 3: Envie seus arquivos")
-file_types = ["doc", "docx"] if chosen_option_number in ["1", "2", "4"] else ["pdf"]
-uploaded_files = st.file_uploader(
-    f"Envie seus arquivos (.{', .'.join(file_types)})",
-    type=file_types,
-    accept_multiple_files=True,
-    key='file_uploader'
-)
-
-# --- PASSO 4: Executar ---
-st.divider()
-executar = st.button("🚀 Executar Operação")
-
-if executar:
-    # Validações
-    if chosen_option_number in ["1", "2", "3"] and not output_filename.strip():
-        st.error("ERRO: Por favor, forneça um nome para o arquivo de saída no Passo 2.")
-        st.stop()
-    if not uploaded_files:
-        st.warning("ATENÇÃO: Por favor, envie pelo menos um arquivo no Passo 3 para continuar.")
-        st.stop()
-
-    temp_dir = tempfile.TemporaryDirectory()
-    temp_path = Path(temp_dir.name)
-
-    for file in uploaded_files:
-        with open(temp_path / file.name, "wb") as f:
-            f.write(file.getbuffer())
-
-    source_script_path = Path(__file__).parent / "doc_pdf.py"
-    if source_script_path.exists():
-        shutil.copy(source_script_path, temp_path)
-    else:
-        st.error("Erro crítico: O arquivo doc_pdf.py não foi encontrado no repositório.")
-        temp_dir.cleanup()
-        st.stop()
-
-    with st.spinner("Processando, aguarde... Isso pode levar alguns minutos..."):
         command = ["python", "-u", "doc_pdf.py"]
         process = subprocess.Popen(
             command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, text=True, cwd=temp_path,
             encoding='utf-8', errors='replace'
         )
-
-        input_data = chosen_option_number + "\n"
+        
+        input_data = f"{chosen_option_number}\n"
         if chosen_option_number in ["1", "2", "3"]:
-            input_data += output_filename + "\n"
+            input_data += f"{output_filename}\n"
         
         full_log = process.communicate(input=input_data)[0]
-    
-    st.success("✅ Processo concluído!")
-
-    with st.expander("Ver logs de execução detalhados..."):
-        st.text_area("Log:", value=full_log, height=300)
-
-    log_lines = full_log.splitlines()
-    failed_conversion_files = []
-    blank_files = []
-    is_in_failure_report = False
-
-    for line in log_lines:
-        if "RELATÓRIO DE FALHAS DE CONVERSÃO" in line:
-            is_in_failure_report = True
-            continue
-        if is_in_failure_report and "-----------------------------------------" in line:
-            is_in_failure_report = False
-            continue
-        if is_in_failure_report and line.strip().startswith('-'):
-            failed_conversion_files.append(line.strip().split('-', 1)[1].strip())
-        if "ficou com 0 páginas após a limpeza e será descartado" in line:
-            try:
-                blank_files.append(line.split("'")[1])
-            except IndexError:
-                pass
-
-    if failed_conversion_files:
-        st.warning("⚠️ Relatório de Falhas na Conversão")
-        st.write("Os seguintes arquivos não puderam ser convertidos e foram ignorados:")
-        st.json(failed_conversion_files)
-
-    if blank_files:
-        st.info("ℹ️ Relatório de Arquivos Vazios")
-        st.write("Os seguintes arquivos foram descartados por estarem em branco:")
-        st.json(blank_files)
-
-    st.divider()
-    st.header("Resultados:")
-    
-    final_output_path = None
-    if chosen_option_number in ["1", "2", "3"]:
-        path_to_check = temp_path / output_filename
-        if path_to_check.exists():
-            final_output_path = path_to_check
-    
-    if final_output_path:
-        st.success(f"Seu arquivo '{output_filename}' está pronto!")
-        st.write("O download deve iniciar automaticamente. Se não iniciar, use o botão abaixo.")
-        trigger_download(final_output_path)
-        with open(final_output_path, "rb") as f:
-            st.download_button(
-                label=f"📥 Baixar '{output_filename}' manualmente",
-                data=f,
-                file_name=output_filename
-            )
-    elif chosen_option_number == '4':
-        st.success("Os arquivos foram convertidos individualmente com sucesso!")
-        st.write("Baixe os PDFs individuais abaixo:")
-        individual_pdfs_dir = temp_path / "temp_pdfs_individuais"
-        individual_pdfs = list(individual_pdfs_dir.glob("*.pdf")) if individual_pdfs_dir.exists() else []
-        if individual_pdfs:
-            for pdf_path in individual_pdfs:
-                with open(pdf_path, "rb") as f:
-                    st.download_button(
-                        label=f"📥 Baixar {pdf_path.name}", data=f, file_name=pdf_path.name
-                    )
-        else:
-            st.info("Nenhum PDF individual foi gerado. Verifique os relatórios acima.")
-    else:
-        st.error("Nenhum arquivo final foi gerado. Verifique os relatórios e logs acima para entender o motivo.")
         
-    temp_dir.cleanup()
+        final_output_path = None
+        output_data = None
+        individual_files = {}
+
+        if chosen_option_number in ["1", "2", "3"]:
+            path_to_check = temp_path / output_filename
+            if path_to_check.exists():
+                final_output_path = path_to_check
+                with open(final_output_path, "rb") as f:
+                    output_data = f.read()
+        elif chosen_option_number == '4':
+            individual_pdfs_dir = temp_path / "temp_pdfs_individuais"
+            if individual_pdfs_dir.exists():
+                for pdf_path in individual_pdfs_dir.glob("*.pdf"):
+                    with open(pdf_path, "rb") as f:
+                        individual_files[pdf_path.name] = f.read()
+                        
+        return {
+            'log': full_log,
+            'output_filename': output_filename,
+            'output_data': output_data,
+            'individual_files': individual_files
+        }
+
+# --- Inicialização do Estado da Sessão ---
+if 'page' not in st.session_state:
+    st.session_state.page = 'main'
+    st.session_state.results = None
+    st.session_state.file_uploader_key = 0
+
+# --- TELA PRINCIPAL (CONFIGURAÇÃO) ---
+if st.session_state.page == 'main':
+    st.title("📄 Conversor e Organizador de Documentos")
+    st.markdown("Otimize suas tarefas com documentos em 4 passos simples.")
+    st.divider()
+
+    with st.container():
+        st.markdown('<div class="card">', unsafe_allow_html=True)
+        st.subheader("Passo 1: Escolha a operação")
+        opcoes = {
+            "1. Converter Word → PDFs e Compactar (ZIP)": "1",
+            "2. Converter Word → PDFs e Unir em um PDF": "2",
+            "3. Apenas Unir PDFs Existentes": "3",
+            "4. Apenas Converter Word → PDFs Individuais": "4"
+        }
+        chosen_option_label = st.radio("Selecione uma opção:", list(opcoes.keys()))
+        chosen_option_number = opcoes[chosen_option_label]
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    with st.container():
+        st.markdown('<div class="card">', unsafe_allow_html=True)
+        output_filename = ""
+        if chosen_option_number in ["1", "2", "3"]:
+            st.subheader("Passo 2: Dê um nome ao arquivo final")
+            default_name = "Documentos_Compactados.zip" if chosen_option_number == "1" else "Documentos_Unidos.pdf"
+            output_filename = st.text_input("Nome do arquivo de saída:", value=default_name)
+        else:
+            st.subheader("Passo 2: (Não aplicável)")
+            st.info("Nesta opção, os arquivos manterão seus nomes originais.")
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    with st.container():
+        st.markdown('<div class="card">', unsafe_allow_html=True)
+        st.subheader("Passo 3: Envie seus arquivos")
+        file_types = ["doc", "docx"] if chosen_option_number in ["1", "2", "4"] else ["pdf"]
+        uploaded_files = st.file_uploader(
+            f"Envie seus arquivos (.doc, .docx)",
+            type=file_types,
+            accept_multiple_files=True,
+            key=f"file_uploader_{st.session_state.file_uploader_key}"
+        )
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    st.subheader("Passo 4: Execute")
+    if st.button("🚀 Processar Arquivos"):
+        # Validações
+        if chosen_option_number in ["1", "2", "3"] and not output_filename.strip():
+            st.error("ERRO: Por favor, forneça um nome para o arquivo de saída no Passo 2.")
+        elif not uploaded_files:
+            st.warning("ATENÇÃO: Por favor, envie pelo menos um arquivo no Passo 3 para continuar.")
+        else:
+            with st.spinner("Processando, aguarde... Isso pode levar alguns minutos..."):
+                results = process_files(chosen_option_number, output_filename, uploaded_files)
+                st.session_state.results = results
+                st.session_state.page = 'results'
+                st.rerun()
+
+# --- TELA DE RESULTADOS ---
+elif st.session_state.page == 'results':
+    st.title("✅ Processo Concluído!")
+    results = st.session_state.results
+
+    if results.get('error'):
+        st.error(results['error'])
+    else:
+        # Extrai relatórios do log
+        log_lines = results['log'].splitlines()
+        failed_conversion_files, blank_files = [], []
+        is_in_failure_report = False
+        for line in log_lines:
+            if "RELATÓRIO DE FALHAS DE CONVERSÃO" in line: is_in_failure_report = True
+            elif is_in_failure_report and "---" in line: is_in_failure_report = False
+            elif is_in_failure_report and line.strip().startswith('-'):
+                failed_conversion_files.append(line.strip().split('-', 1)[1].strip())
+            elif "ficou com 0 páginas após a limpeza e será descartado" in line:
+                try: blank_files.append(line.split("'")[1])
+                except IndexError: pass
+        
+        # Exibe relatórios e resultados
+        with st.container():
+            st.markdown('<div class="card">', unsafe_allow_html=True)
+            st.header("Resultados")
+
+            if results.get('output_data'):
+                st.success(f"Seu arquivo **{results['output_filename']}** está pronto!")
+                st.write("O download iniciará automaticamente.")
+                trigger_download(results['output_filename']) # Script JS usa o nome, não o path
+                st.download_button(
+                    label=f"📥 Baixar '{results['output_filename']}' Manualmente",
+                    data=results['output_data'],
+                    file_name=results['output_filename']
+                )
+            elif results.get('individual_files'):
+                st.success("Os arquivos foram convertidos individualmente com sucesso!")
+                for name, data in results['individual_files'].items():
+                    st.download_button(label=f"📥 Baixar {name}", data=data, file_name=name)
+            else:
+                st.error("Nenhum arquivo final foi gerado. Verifique os relatórios abaixo.")
+            
+            if failed_conversion_files:
+                st.warning("⚠️ Relatório de Falhas na Conversão")
+                st.write("Os seguintes arquivos não puderam ser convertidos:")
+                st.json(failed_conversion_files)
+
+            if blank_files:
+                st.info("ℹ️ Relatório de Arquivos Vazios")
+                st.write("Os seguintes arquivos foram descartados por estarem em branco:")
+                st.json(blank_files)
+
+            with st.expander("Ver logs de execução detalhados..."):
+                st.text_area("Log:", value=results['log'], height=300)
+            
+            st.markdown('</div>', unsafe_allow_html=True)
+
+    if st.button("🎉 Iniciar Nova Tarefa"):
+        st.session_state.page = 'main'
+        st.session_state.results = None
+        st.session_state.file_uploader_key += 1 # Força a recriação do uploader
+        st.rerun()
 
