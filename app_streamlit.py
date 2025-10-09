@@ -44,6 +44,19 @@ st.markdown("""
     header, footer {
         visibility: hidden;
     }
+    /* --- CORREÇÃO DE CONTRASTE DO TEXTO --- */
+    /* Cor de texto geral para garantir a legibilidade */
+    body, .st-emotion-cache-16txtl3, .st-emotion-cache-1r4qj8v, .st-emotion-cache-1y4p8pa {
+        color: #333333;
+    }
+    /* Cor para os cabeçalhos principais e dos cards */
+    h1, h2, h3, h4, h5, h6 {
+        color: #1a1a1a !important;
+    }
+    /* Cor para as opções do radio button e outros rótulos */
+    .stRadio label, .stTextInput label, .stFileUploader label {
+        color: #333333 !important;
+    }
 </style>
 """, unsafe_allow_html=True)
 
