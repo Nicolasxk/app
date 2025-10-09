@@ -55,22 +55,28 @@ if executar:
                 f.write(file.getbuffer())
             uploaded_paths.append(dest)
 
-        # Criar cópia temporária do script original
-        script_path = Path(__file__).parent / "doc_pdf.py"
-        if not script_path.exists():
-            st.error("O arquivo doc_pdf.py não foi encontrado no diretório atual.")
+        # --- INÍCIO DA CORREÇÃO ---
+        # Encontre e copie o script doc_pdf.py para o diretório temporário
+        source_script_path = Path(__file__).parent / "doc_pdf.py"
+        if source_script_path.exists():
+            shutil.copy(source_script_path, temp_path)
+        else:
+            st.error("Erro crítico: O arquivo doc_pdf.py não foi encontrado no repositório.")
             st.stop()
+        # --- FIM DA CORREÇÃO ---
 
         # Executar o script original com subprocess
-        command = ["python", str(script_path)]
+        # Agora o comando pode encontrar o script porque ele está no diretório de trabalho (cwd)
+        command = ["python", "doc_pdf.py"]
         process = subprocess.Popen(
             command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
-            cwd=temp_path
+            cwd=temp_path  # O diretório de trabalho continua sendo o temp_path
         )
+        
 
         # Enviar entrada (a opção escolhida) ao script
         stdout_buffer = io.StringIO()
