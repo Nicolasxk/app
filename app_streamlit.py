@@ -114,5 +114,11 @@ if executar:
                     )
         else:
             st.warning("Nenhum arquivo final encontrado. Verifique os logs acima.")
+        with st.expander("🔍 Conteúdo do diretório de processamento (para depuração)"):
+            if temp_path.exists():
+                # Lista todos os arquivos e pastas dentro do diretório temporário
+                st.write([str(p.relative_to(temp_path)) for p in temp_path.rglob("*")])
+            else:
+                st.write("Diretório temporário não encontrado ou já foi removido.")
 
         temp_dir.cleanup()
