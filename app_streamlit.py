@@ -9,6 +9,7 @@ import io
 import shutil
 import base64
 from pathlib import Path
+import re
 
 st.set_page_config(page_title="Conversor DOC/PDF", page_icon="📄", layout="centered")
 
@@ -36,11 +37,33 @@ opcao_escolhida = st.radio(
     list(opcoes.keys())
 )
 
+# --- NOVO: CAMPO PARA NOMEAR O ARQUIVO FINAL ---
+chosen_option_number = opcoes[opcao_escolhida]
+default_filename = ""
+if chosen_option_number == "1":
+    default_filename = "documentos_convertidos.zip"
+elif chosen_option_number in ["2", "3"]:
+    default_filename = "documentos_unidos.pdf"
+
+# O campo de nome só aparece para as opções que geram um único arquivo.
+if chosen_option_number in ["1", "2", "3"]:
+    output_filename = st.text_input(
+        "Nome do arquivo final:",
+        value=default_filename
+    )
+else:
+    output_filename = ""
+
+
 executar = st.button("🚀 Executar Operação")
 
 if executar:
     if not uploaded_files:
         st.warning("Por favor, envie pelo menos um arquivo para continuar.")
+        st.stop()
+
+    if chosen_option_number in ["1", "2", "3"] and not output_filename.strip():
+        st.error("Por favor, forneça um nome para o arquivo de saída.")
         st.stop()
 
     with st.spinner("Processando, aguarde..."):
@@ -72,9 +95,11 @@ if executar:
             cwd=temp_path
         )
 
-        # Enviar entrada (a opção escolhida) ao script
+        # Enviar entrada (a opção escolhida e o nome do arquivo) ao script
         stdout_buffer = io.StringIO()
         process.stdin.write(opcoes[opcao_escolhida] + "\n")
+        if chosen_option_number in ["1", "2", "3"]:
+            process.stdin.write(output_filename + "\n")
         process.stdin.flush()
 
         # Exibe o status fora do expander e a área de log dentro
@@ -93,22 +118,20 @@ if executar:
         process.wait()
         progress_placeholder.success("✅ Processo concluído!")
         
-        # --- LÓGICA PARA ENCONTRAR OS ARQUIVOS E INICIAR DOWNLOAD AUTOMÁTICO ---
         st.subheader("Resultados:")
         
-        chosen_option_number = opcoes[opcao_escolhida]
         outputs = []
 
         if chosen_option_number == "1":
-            # Opção 1: Procura apenas pelo arquivo ZIP final.
-            outputs = list(temp_path.glob("*.zip"))
+            # Opção 1: Procura pelo arquivo ZIP final com o nome fornecido.
+            final_path = temp_path / output_filename
+            if final_path.exists(): outputs = [final_path]
         elif chosen_option_number in ["2", "3"]:
-            # Opções 2 e 3: Procura apenas pelo PDF unido final.
-            merged_pdf_path = temp_path / "documentos_unidos.pdf"
-            if merged_pdf_path.exists():
-                outputs = [merged_pdf_path]
+            # Opções 2 e 3: Procura pelo PDF unido final com o nome fornecido.
+            final_path = temp_path / output_filename
+            if final_path.exists(): outputs = [final_path]
         elif chosen_option_number == "4":
-            # Opção 4: Procura por todos os PDFs individuais na subpasta de resultados.
+            # Opção 4: Procura por todos os PDFs individuais.
             individual_pdf_dir = temp_path / "temp_pdfs_individuais"
             if individual_pdf_dir.is_dir():
                 outputs = list(individual_pdf_dir.glob("*.pdf"))
@@ -124,20 +147,22 @@ if executar:
                 b64_file = base64.b64encode(file_bytes).decode()
                 file_name = out.name
                 
+                # Gera um ID único para o link de download para evitar conflitos
+                unique_id = f"auto-download-link-{re.sub(r'[^a-zA-Z0-9]', '', file_name)}"
+
                 # JavaScript para acionar o download automático
                 js_download_code = f"""
                     <html>
                         <body>
-                            <a href="data:application/octet-stream;base64,{b64_file}" download="{file_name}" id="auto-download-link" style="display:none;"></a>
+                            <a href="data:application/octet-stream;base64,{b64_file}" download="{file_name}" id="{unique_id}" style="display:none;"></a>
                             <script>
                                 setTimeout(function() {{
-                                    document.getElementById('auto-download-link').click();
-                                }}, 500);
+                                    document.getElementById('{unique_id}').click();
+                                }}, 800);
                             </script>
                         </body>
                     </html>
                 """
-                
                 st.html(js_download_code)
 
                 # Botão de download manual como alternativa
@@ -150,12 +175,5 @@ if executar:
         else:
             st.warning("Nenhum arquivo final encontrado. Verifique os logs acima para entender o motivo.")
         
-        # Bloco de depuração, útil para verificar o que foi criado
-        with st.expander("🔍 Conteúdo do diretório de processamento (para depuração)"):
-            if temp_path.exists():
-                st.write([str(p.relative_to(temp_path)) for p in temp_path.rglob("*")])
-            else:
-                st.write("Diretório temporário não encontrado.")
-
         temp_dir.cleanup()
 
