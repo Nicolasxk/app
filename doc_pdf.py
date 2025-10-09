@@ -39,8 +39,8 @@ def initialize_app():
 
     # Importações após a instalação para garantir que as libs estejam disponíveis
     from pypdf import PdfWriter, PdfReader
-    print("-" * 50)
-    print("Configuração inicial concluída. Iniciando...")
+        print("-" * 50)
+        print("Configuração inicial concluída. Iniciando...")
     return PdfWriter, PdfReader # Retorna as classes necessárias
         print("Instalando biblioteca 'pypdf' para manipulação de PDF...")
         subprocess.run(['pip', 'install', 'pypdf'], check=True, capture_output=True, text=True)
