@@ -27,6 +27,7 @@ def initialize_app():
 def remove_blank_pages(pdf_path):
     """
     Remove páginas que são consideradas em branco de um arquivo PDF.
+    Se o arquivo ficar com 0 páginas, ele é removido.
     """
     try:
         from pypdf import PdfReader, PdfWriter
@@ -34,7 +35,6 @@ def remove_blank_pages(pdf_path):
         writer = PdfWriter()
         modified = False
         for i, page in enumerate(reader.pages):
-            # CORREÇÃO FINAL: Removido o parâmetro inválido '0.1' da função
             text = page.extract_text() 
             if text is not None and len(text.strip()) > 10:
                 writer.add_page(page)
@@ -43,6 +43,14 @@ def remove_blank_pages(pdf_path):
                 modified = True
 
         if modified:
+            if not writer.pages:
+                print(f"  AVISO: O arquivo '{os.path.basename(pdf_path)}' ficou com 0 páginas após a limpeza e será descartado.")
+                try:
+                    os.remove(pdf_path) # Deleta o arquivo vazio para não ser incluído no resultado final
+                except OSError:
+                    pass # Ignora erros de deleção, se houver
+                return False
+            
             with open(pdf_path, "wb") as output_pdf:
                 writer.write(output_pdf)
             print(f"  '{os.path.basename(pdf_path)}' modificado: páginas em branco removidas.")
@@ -129,6 +137,16 @@ def main():
             print("Nenhum arquivo Word válido foi carregado. Saindo.")
             return
         converted_pdfs_list = convert_word_to_pdf_robustly(all_original_word_files, temp_upload_dir, temp_pdf_dir)
+        
+        # Gera e exibe o relatório de falhas de conversão
+        final_failed_files = [f for f in all_original_word_files if os.path.join(temp_pdf_dir, os.path.splitext(f)[0] + ".pdf") not in converted_pdfs_list]
+        if final_failed_files:
+            print("\n--- RELATÓRIO DE FALHAS DE CONVERSÃO ---")
+            print(f"Os seguintes {len(final_failed_files)} arquivo(s) não puderam ser convertidos de Word para PDF:")
+            for f in final_failed_files:
+                print(f"  - {f}")
+            print("-----------------------------------------")
+
 
     elif choice == '3':
         all_original_pdf_files = [f for f in os.listdir(temp_upload_dir) if f.endswith('.pdf')]
@@ -149,13 +167,16 @@ def main():
                 remove_blank_pages(pdf_file)
 
     if converted_pdfs_list:
+        # A lista de PDFs a serem processados é verificada novamente para excluir arquivos que se tornaram vazios
         pdfs_in_temp = [os.path.join(temp_pdf_dir, os.path.basename(f)) for f in converted_pdfs_list if os.path.exists(os.path.join(temp_pdf_dir, os.path.basename(f)))]
         
         if not pdfs_in_temp:
             print("\nNenhum PDF válido restante após o processamento.")
             return
 
-        print("\n--- Relatório Final ---")
+        print(f"\n--- Relatório Final ---")
+        print(f"{len(pdfs_in_temp)} PDFs prontos para processamento.")
+
         if choice == '1':
             print(f"\nCompactando PDFs em '{output_filename}'...")
             with zipfile.ZipFile(output_filename, 'w', zipfile.ZIP_DEFLATED) as zf:
@@ -167,7 +188,10 @@ def main():
             print(f"\nUnindo os PDFs em '{output_filename}'...")
             merger = PdfWriter_cls()
             for pdf_file_path in sorted(pdfs_in_temp):
-                merger.append(pdf_file_path)
+                try:
+                    merger.append(pdf_file_path)
+                except Exception as e:
+                    print(f"AVISO: Não foi possível adicionar '{os.path.basename(pdf_file_path)}': {e}")
             with open(output_filename, "wb") as output_file:
                 merger.write(output_file)
             merger.close()
