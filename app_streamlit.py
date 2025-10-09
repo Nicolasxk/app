@@ -87,19 +87,19 @@ if executar:
         progress_placeholder = st.empty()
         output_placeholder = st.empty()
 
-        while True:
-            line = process.stdout.readline()
-            if not line:
-                break
-            stdout_buffer.write(line)
-            output_placeholder.text_area("📜 Log de execução:", stdout_buffer.getvalue(), height=400)
-            progress_placeholder.info("Executando...")
-
+        # Capturar saída em tempo real DENTRO DE UM EXPANDER
+        with st.expander("📜 Ver logs de execução em tempo real..."):
+            output_placeholder = st.empty()
+            while True:
+                line = process.stdout.readline()
+                if not line:
+                    break
+                stdout_buffer.write(line)
+                output_placeholder.text_area("Log:", stdout_buffer.getvalue(), height=300, key="log_output")
+        
         process.wait()
+        # O placeholder de progresso agora fica fora do expander, para ser sempre visível
         progress_placeholder.success("✅ Processo concluído!")
-
-        # Exibir logs finais
-        st.text_area("📄 Saída completa do script:", stdout_buffer.getvalue(), height=400)
 
         # Procurar arquivos de saída (PDF ou ZIP)
         outputs = list(temp_path.glob("*.pdf")) + list(temp_path.glob("*.zip"))
