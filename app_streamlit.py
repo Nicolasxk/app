@@ -9,53 +9,70 @@ from pathlib import Path
 # --- Configurações da Página e Estilos ---
 st.set_page_config(page_title="Conversor DOC/PDF", page_icon="📄", layout="centered")
 
-# Injeta CSS customizado para um design mais moderno
+# Injeta CSS customizado para um design de tema escuro, minimalista e compacto
 st.markdown("""
 <style>
-    /* Estilo do container principal */
+    /* Tema Escuro Minimalista */
     .stApp {
-        background-color: #f0f2f6;
+        background-color: #0E1117; /* Fundo escuro padrão do Streamlit */
     }
-    /* Estilo de "card" para agrupar os passos */
-    .card {
-        background-color: #ffffff;
-        border-radius: 10px;
-        padding: 25px;
-        margin-bottom: 20px;
-        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-        border: 1px solid #e6e6e6;
+
+    /* Card principal que engloba toda a aplicação */
+    .main-card {
+        background-color: #161B22; /* Um tom mais claro que o fundo (estilo GitHub) */
+        border-radius: 12px;
+        padding: 35px;
+        border: 1px solid #30363d;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+        margin-top: -50px; /* Puxa o card para cima para um visual mais compacto */
     }
-    /* Estilo do botão principal */
+
+    /* Oculta o cabeçalho e rodapé padrão do Streamlit */
+    header, footer {
+        visibility: hidden;
+    }
+
+    /* Cores de Texto */
+    body, h1, h2, h3, .stMarkdown, .stRadio label, .stTextInput label, .stFileUploader label, .stButton>button {
+        color: #FAFAFA !important; /* Texto principal branco */
+    }
+    .st-emotion-cache-16txtl3, .st-emotion-cache-1kyxreq { /* Cor de subtítulos e descrições */
+        color: #8b949e !important;
+    }
+
+    /* Botão Principal de Ação */
     .stButton>button {
         width: 100%;
         border-radius: 8px;
         padding: 12px 0;
         font-size: 1.1em;
         font-weight: bold;
-        background-color: #007bff;
-        color: white;
-        border: none;
+        background-color: #238636; /* Verde GitHub para destaque */
+        border: 1px solid #30a14e;
+        transition: background-color 0.2s, border-color 0.2s;
     }
     .stButton>button:hover {
-        background-color: #0056b3;
-        color: white;
+        background-color: #2ea043;
+        border-color: #38b153;
+        color: white !important;
     }
-    /* Oculta o cabeçalho e rodapé padrão do Streamlit */
-    header, footer {
-        visibility: hidden;
+    
+    /* Botão Secundário (Ex: Iniciar Nova Tarefa) */
+    .secondary-button-container .stButton>button {
+        background-color: #21262d;
+        border: 1px solid #30363d;
     }
-    /* --- CORREÇÃO DE CONTRASTE DO TEXTO --- */
-    /* Cor de texto geral para garantir a legibilidade */
-    body, .st-emotion-cache-16txtl3, .st-emotion-cache-1r4qj8v, .st-emotion-cache-1y4p8pa {
-        color: #333333;
+     .secondary-button-container .stButton>button:hover {
+        background-color: #30363d;
+        border-color: #8b949e;
     }
-    /* Cor para os cabeçalhos principais e dos cards */
-    h1, h2, h3, h4, h5, h6 {
-        color: #1a1a1a !important;
-    }
-    /* Cor para as opções do radio button e outros rótulos */
-    .stRadio label, .stTextInput label, .stFileUploader label {
-        color: #333333 !important;
+
+    /* Estilo do File Uploader */
+    .stFileUploader {
+        border: 2px dashed #30363d;
+        background-color: #0d1117;
+        padding: 20px;
+        border-radius: 8px;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -139,63 +156,59 @@ if 'page' not in st.session_state:
 
 # --- TELA PRINCIPAL (CONFIGURAÇÃO) ---
 if st.session_state.page == 'main':
-    st.title("📄 Conversor e Organizador de Documentos")
-    st.markdown("Otimize suas tarefas com documentos em 4 passos simples.")
+    st.markdown('<div class="main-card">', unsafe_allow_html=True)
+    
+    st.title("📄 Conversor de Documentos")
+    st.markdown("Otimize suas tarefas com documentos de forma rápida e eficiente.")
     st.divider()
 
-    with st.container():
-        st.markdown('<div class="card">', unsafe_allow_html=True)
-        st.subheader("Passo 1: Escolha a operação")
-        opcoes = {
-            "1. Converter Word → PDFs e Compactar (ZIP)": "1",
-            "2. Converter Word → PDFs e Unir em um PDF": "2",
-            "3. Apenas Unir PDFs Existentes": "3",
-            "4. Apenas Converter Word → PDFs Individuais": "4"
-        }
-        chosen_option_label = st.radio("Selecione uma opção:", list(opcoes.keys()))
-        chosen_option_number = opcoes[chosen_option_label]
-        st.markdown('</div>', unsafe_allow_html=True)
+    st.subheader("Passo 1: Escolha a operação")
+    opcoes = {
+        "1. Converter Word → PDFs e Compactar (ZIP)": "1",
+        "2. Converter Word → PDFs e Unir em um PDF": "2",
+        "3. Apenas Unir PDFs Existentes": "3",
+        "4. Apenas Converter Word → PDFs Individuais": "4"
+    }
+    chosen_option_label = st.radio("Selecione uma opção:", list(opcoes.keys()), label_visibility="collapsed")
+    chosen_option_number = opcoes[chosen_option_label]
+    
+    st.subheader("Passo 2: Configure a saída")
+    output_filename = ""
+    if chosen_option_number in ["1", "2", "3"]:
+        default_name = "Documentos_Compactados.zip" if chosen_option_number == "1" else "Documentos_Unidos.pdf"
+        output_filename = st.text_input("Nome do arquivo de saída:", value=default_name)
+    else:
+        st.info("Nesta opção, os arquivos manterão seus nomes originais.")
 
-    with st.container():
-        st.markdown('<div class="card">', unsafe_allow_html=True)
-        output_filename = ""
-        if chosen_option_number in ["1", "2", "3"]:
-            st.subheader("Passo 2: Dê um nome ao arquivo final")
-            default_name = "Documentos_Compactados.zip" if chosen_option_number == "1" else "Documentos_Unidos.pdf"
-            output_filename = st.text_input("Nome do arquivo de saída:", value=default_name)
-        else:
-            st.subheader("Passo 2: (Não aplicável)")
-            st.info("Nesta opção, os arquivos manterão seus nomes originais.")
-        st.markdown('</div>', unsafe_allow_html=True)
+    st.subheader("Passo 3: Envie os arquivos")
+    file_types = ["doc", "docx"] if chosen_option_number in ["1", "2", "4"] else ["pdf"]
+    uploaded_files = st.file_uploader(
+        "Arraste ou selecione seus arquivos aqui",
+        type=file_types,
+        accept_multiple_files=True,
+        key=f"file_uploader_{st.session_state.file_uploader_key}"
+    )
 
-    with st.container():
-        st.markdown('<div class="card">', unsafe_allow_html=True)
-        st.subheader("Passo 3: Envie seus arquivos")
-        file_types = ["doc", "docx"] if chosen_option_number in ["1", "2", "4"] else ["pdf"]
-        uploaded_files = st.file_uploader(
-            f"Envie seus arquivos (.doc, .docx)",
-            type=file_types,
-            accept_multiple_files=True,
-            key=f"file_uploader_{st.session_state.file_uploader_key}"
-        )
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    st.subheader("Passo 4: Execute")
+    st.divider()
+    
     if st.button("🚀 Processar Arquivos"):
-        # Validações
         if chosen_option_number in ["1", "2", "3"] and not output_filename.strip():
-            st.error("ERRO: Por favor, forneça um nome para o arquivo de saída no Passo 2.")
+            st.error("ERRO: Por favor, forneça um nome para o arquivo de saída.")
         elif not uploaded_files:
-            st.warning("ATENÇÃO: Por favor, envie pelo menos um arquivo no Passo 3 para continuar.")
+            st.warning("ATENÇÃO: Por favor, envie pelo menos um arquivo para continuar.")
         else:
-            with st.spinner("Processando, aguarde... Isso pode levar alguns minutos..."):
+            with st.spinner("Processando, aguarde..."):
                 results = process_files(chosen_option_number, output_filename, uploaded_files)
                 st.session_state.results = results
                 st.session_state.page = 'results'
                 st.rerun()
 
+    st.markdown('</div>', unsafe_allow_html=True)
+
 # --- TELA DE RESULTADOS ---
 elif st.session_state.page == 'results':
+    st.markdown('<div class="main-card">', unsafe_allow_html=True)
+    
     st.title("✅ Processo Concluído!")
     results = st.session_state.results
 
@@ -215,45 +228,49 @@ elif st.session_state.page == 'results':
                 try: blank_files.append(line.split("'")[1])
                 except IndexError: pass
         
-        # Exibe relatórios e resultados
-        with st.container():
-            st.markdown('<div class="card">', unsafe_allow_html=True)
-            st.header("Resultados")
+        # Exibe resultados
+        st.header("Resultados")
+        if results.get('output_data'):
+            st.success(f"Seu arquivo **{results['output_filename']}** está pronto!")
+            st.write("O download iniciará automaticamente.")
+            trigger_download(results['output_filename'])
+            st.download_button(
+                label=f"📥 Baixar '{results['output_filename']}' Manualmente",
+                data=results['output_data'],
+                file_name=results['output_filename']
+            )
+        elif results.get('individual_files'):
+            st.success("Os arquivos foram convertidos individualmente com sucesso!")
+            for name, data in results['individual_files'].items():
+                st.download_button(label=f"📥 Baixar {name}", data=data, file_name=name)
+        else:
+            st.error("Nenhum arquivo final foi gerado. Verifique os relatórios abaixo.")
+        
+        st.divider()
 
-            if results.get('output_data'):
-                st.success(f"Seu arquivo **{results['output_filename']}** está pronto!")
-                st.write("O download iniciará automaticamente.")
-                trigger_download(results['output_filename']) # Script JS usa o nome, não o path
-                st.download_button(
-                    label=f"📥 Baixar '{results['output_filename']}' Manualmente",
-                    data=results['output_data'],
-                    file_name=results['output_filename']
-                )
-            elif results.get('individual_files'):
-                st.success("Os arquivos foram convertidos individualmente com sucesso!")
-                for name, data in results['individual_files'].items():
-                    st.download_button(label=f"📥 Baixar {name}", data=data, file_name=name)
-            else:
-                st.error("Nenhum arquivo final foi gerado. Verifique os relatórios abaixo.")
-            
+        # Exibe relatórios de controle
+        if failed_conversion_files or blank_files:
+            st.header("Relatório de Processamento")
             if failed_conversion_files:
-                st.warning("⚠️ Relatório de Falhas na Conversão")
+                st.warning("⚠️ Falhas na Conversão")
                 st.write("Os seguintes arquivos não puderam ser convertidos:")
                 st.json(failed_conversion_files)
-
             if blank_files:
-                st.info("ℹ️ Relatório de Arquivos Vazios")
+                st.info("ℹ️ Arquivos Vazios")
                 st.write("Os seguintes arquivos foram descartados por estarem em branco:")
                 st.json(blank_files)
+        
+        with st.expander("Ver logs de execução detalhados..."):
+            st.text_area("Log:", value=results['log'], height=300)
 
-            with st.expander("Ver logs de execução detalhados..."):
-                st.text_area("Log:", value=results['log'], height=300)
-            
-            st.markdown('</div>', unsafe_allow_html=True)
-
+    st.divider()
+    st.markdown('<div class="secondary-button-container">', unsafe_allow_html=True)
     if st.button("🎉 Iniciar Nova Tarefa"):
         st.session_state.page = 'main'
         st.session_state.results = None
-        st.session_state.file_uploader_key += 1 # Força a recriação do uploader
+        st.session_state.file_uploader_key += 1
         st.rerun()
+    st.markdown('</div>', unsafe_allow_html=True)
+
+    st.markdown('</div>', unsafe_allow_html=True)
 
