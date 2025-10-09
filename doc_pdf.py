@@ -6,27 +6,20 @@ import shutil
 import glob
 import zipfile
 
-try:
-    from google.colab import files
-except ImportError:
-    print("WARNING: 'google.colab' not found. Assuming not running in Colab. File upload/download functionality will be limited.")
-    class MockFiles:
-        def upload(self):
-            print("Mock upload: No files uploaded locally.")
-            return {}
-        def download(self, filename):
-            print(f"Mock download: Downloaded {filename} locally.")
-            # Para ambiente local, podemos simular a criação do arquivo para teste
-            with open(filename, 'w') as f:
-                f.write("mock content")
-    files = MockFiles()
+# Esta classe simula a funcionalidade do Google Colab em outros ambientes
+class MockFiles:
+    def upload(self):
+        # No ambiente do Streamlit, os arquivos já existem no diretório
+        return {f: b"" for f in os.listdir('.') if f.endswith(('.doc', '.docx', '.word', '.pdf'))}
+    def download(self, filename):
+        # O download é tratado pelo frontend (app_streamlit.py)
+        print(f"Arquivo '{filename}' pronto para download no app.")
+files = MockFiles()
 
 # --- Funções de Inicialização e Instalação ---
 def initialize_app():
-    # As dependências (pypdf, etc.) são instaladas pelo requirements.txt
-    # As importações podem ser feitas diretamente
+    # As dependências são instaladas pelos arquivos requirements.txt e packages.txt
     from pypdf import PdfWriter, PdfReader
-    
     print("Configuração inicial concluída. Iniciando...")
     return PdfWriter, PdfReader
 
@@ -34,27 +27,18 @@ def initialize_app():
 def remove_blank_pages(pdf_path):
     """
     Remove páginas que são consideradas em branco de um arquivo PDF.
-    Uma página é considerada em branco se tiver um conteúdo de texto mínimo.
-    Retorna True se o PDF foi modificado, False caso contrário.
     """
     try:
         from pypdf import PdfReader, PdfWriter
-
         reader = PdfReader(pdf_path)
         writer = PdfWriter()
         modified = False
-
         for i, page in enumerate(reader.pages):
-            text = page.extract_text(0.1) # Extrai texto com um limite de decodificação
-
-            if text is not None and len(text.strip()) > 10: # Ajuste o limite conforme necessário
+            # CORREÇÃO FINAL: Removido o parâmetro inválido '0.1' da função
+            text = page.extract_text() 
+            if text is not None and len(text.strip()) > 10:
                 writer.add_page(page)
             else:
-                try:
-                    pass
-                except Exception:
-                    pass
-
                 print(f"  Página {i+1} de '{os.path.basename(pdf_path)}' parece estar em branco e será removida.")
                 modified = True
 
@@ -63,54 +47,36 @@ def remove_blank_pages(pdf_path):
                 writer.write(output_pdf)
             print(f"  '{os.path.basename(pdf_path)}' modificado: páginas em branco removidas.")
             return True
-        else:
-            # print(f"  '{os.path.basename(pdf_path)}': nenhuma página em branco encontrada.")
-            return False
-
+        return False
     except Exception as e:
         print(f"ERRO ao remover páginas em branco de '{os.path.basename(pdf_path)}': {e}")
         return False
 
-
 # --- Funções Auxiliares ---
-
 def convert_word_to_pdf_robustly(word_files_list, input_upload_dir, output_pdf_dir):
     """
-    Converte uma lista de arquivos Word para PDF de forma robusta (lote + individual se falhar).
-    Retorna uma lista dos caminhos dos PDFs convertidos com sucesso.
+    Converte uma lista de arquivos Word para PDF de forma robusta.
     """
     converted_individual_pdfs = []
     initial_failed_files = []
-
     current_dir = os.getcwd()
-    os.chdir(input_upload_dir) # Muda para o diretório temporário de uploads
+    os.chdir(input_upload_dir)
 
     print(f"\nTentativa 1/2: Conversão em lote para {len(word_files_list)} arquivos.")
     files_to_convert_cmd_list = glob.glob("*.doc") + glob.glob("*.docx") + glob.glob("*.word")
 
     if files_to_convert_cmd_list:
         absolute_output_pdf_dir = os.path.abspath(os.path.join(current_dir, output_pdf_dir))
-
         try:
             print("Executando comando soffice em lote...")
-            result = subprocess.run(
+            subprocess.run(
                 ['soffice', '--headless', '--convert-to', 'pdf', '--outdir', absolute_output_pdf_dir] + files_to_convert_cmd_list,
                 capture_output=True, text=True, check=False, timeout=600
             )
-
-            if result.returncode != 0:
-                print(f"AVISO: O comando soffice em lote retornou um código de erro {result.returncode}. Verifique logs se necessário.")
-
-        except subprocess.TimeoutExpired:
-            print(f"AVISO: A conversão em lote excedeu o tempo limite (10 minutos).")
         except Exception as e:
             print(f"ERRO ao executar o comando soffice em lote: {e}")
-    else:
-        print("Nenhum arquivo Word para converter no diretório temporário.")
+    os.chdir(current_dir)
 
-    os.chdir(current_dir) # Retorna ao diretório original para verificar os arquivos
-
-    print("\nVerificando arquivos convertidos após a tentativa em lote...")
     for f_name in word_files_list:
         base_name = os.path.splitext(f_name)[0]
         pdf_name = base_name + ".pdf"
@@ -121,161 +87,100 @@ def convert_word_to_pdf_robustly(word_files_list, input_upload_dir, output_pdf_d
             initial_failed_files.append(f_name)
 
     if initial_failed_files:
-        print(f"{len(word_files_list) - len(initial_failed_files)} arquivos convertidos no lote. {len(initial_failed_files)} falharam na 1ª tentativa.")
-        print("Arquivos que falharam na conversão em lote:")
-        for f in initial_failed_files:
-            print(f"  - {f}")
-
-        print("\nTentativa 2/2: Convertendo individualmente os arquivos que falharam...")
+        print(f"{len(initial_failed_files)} falharam na 1ª tentativa. Tentando individualmente...")
         for failed_file in initial_failed_files:
-            base_name = os.path.splitext(failed_file)[0]
-            pdf_name = base_name + ".pdf"
-            output_pdf_path = os.path.join(output_pdf_dir, pdf_name)
-
             source_file_path = os.path.join(input_upload_dir, failed_file)
-
-            if not os.path.exists(source_file_path):
-                print(f"  AVISO: Arquivo original {failed_file} não encontrado para conversão individual.")
-                continue
-
             print(f"  Tentando converter {failed_file} individualmente...")
             try:
                 absolute_output_pdf_dir = os.path.abspath(os.path.join(current_dir, output_pdf_dir))
-                individual_result = subprocess.run(
+                subprocess.run(
                     ['soffice', '--headless', '--convert-to', 'pdf', '--outdir', absolute_output_pdf_dir, source_file_path],
                     capture_output=True, text=True, check=False, timeout=60
                 )
+                output_pdf_path = os.path.join(output_pdf_dir, os.path.splitext(failed_file)[0] + ".pdf")
                 if os.path.exists(output_pdf_path):
                     converted_individual_pdfs.append(output_pdf_path)
-                    print(f"    --> SUCESSO: {failed_file} convertido individualmente.")
+                    print(f"    --> SUCESSO: {failed_file} convertido.")
                 else:
-                    print(f"    --> FALHA: {failed_file} NÃO foi convertido individualmente.")
-            except subprocess.TimeoutExpired:
-                print(f"    --> FALHA: {failed_file} excedeu o tempo limite (60s) na conversão individual.")
+                    print(f"    --> FALHA: {failed_file} NÃO foi convertido.")
             except Exception as e:
-                print(f"    --> ERRO CRÍTICO ao converter {failed_file} individualmente: {e}")
-            time.sleep(1)
-
-    return converted_individual_pdfs, initial_failed_files
-
-def get_word_files_from_upload():
-    print("Por favor, faça o upload dos seus arquivos .doc, .docx ou .word:")
-    uploaded = files.upload()
-    word_files = [f for f in uploaded.keys() if f.endswith(('.doc', '.docx', '.word'))]
-    return word_files, uploaded
-
-def get_pdf_files_from_upload():
-    print("Por favor, faça o upload dos seus arquivos PDF (ou garanta que estejam no diretório atual):")
-    uploaded = files.upload()
-    pdf_files = [f for f in uploaded.keys() if f.endswith('.pdf')]
-    return pdf_files, uploaded
+                print(f"    --> ERRO CRÍTICO ao converter {failed_file}: {e}")
+    return converted_individual_pdfs
 
 # --- Lógica Principal do Script ---
 def main():
-    PdfWriter_cls, PdfReader_cls = initialize_app() # Chama a função de inicialização e recebe ambas as classes
-
+    PdfWriter_cls, PdfReader_cls = initialize_app()
     print("\nBem-vindo ao conversor/compilador de documentos!")
+    
+    choice = input() # Lê a escolha enviada pelo Streamlit
+    output_filename = ""
+    if choice in ["1", "2", "3"]:
+        output_filename = input() # Lê o nome do arquivo enviado pelo Streamlit
 
-    choice = ''
-    while choice not in ['1', '2', '3', '4']:
-        print("\nEscolha uma opção:")
-        print("1. Converter Word para PDFs Individuais e Compactar (ZIP)")
-        print("2. Converter Word para PDFs e Unir em um Único PDF")
-        print("3. Apenas Unir PDFs Existentes (fazer upload ou usar do ambiente)")
-        print("4. Apenas Converter Word para PDFs Individuais (sem unir ou compactar)")
-        choice = input("Digite o número da sua escolha (1-4): ")
-
-    temp_upload_dir = "temp_word_uploads"
+    temp_upload_dir = "." # Os arquivos já estão no diretório de trabalho
     temp_pdf_dir = "temp_pdfs_individuais"
+    os.makedirs(temp_pdf_dir, exist_ok=True)
+    
     converted_pdfs_list = []
-    final_failed_files = []
-    all_original_word_files = []
-
-    # Como este script é executado pelo Streamlit, não podemos usar files.upload()
-    # A lógica de obter arquivos agora é gerenciada pelo app_streamlit.py
-    # Vamos listar os arquivos no diretório de trabalho atual (que será o temp_dir)
-
-    if choice in ['1', '2', '4']: # Opções que envolvem conversão de Word
-        all_original_word_files = [f for f in os.listdir('.') if f.endswith(('.doc', '.docx', '.word'))]
+    
+    if choice in ['1', '2', '4']:
+        all_original_word_files = [f for f in os.listdir(temp_upload_dir) if f.endswith(('.doc', '.docx', '.word'))]
         if not all_original_word_files:
-            print("Nenhum arquivo Word válido foi encontrado no diretório. Saindo.")
+            print("Nenhum arquivo Word válido foi carregado. Saindo.")
             return
+        converted_pdfs_list = convert_word_to_pdf_robustly(all_original_word_files, temp_upload_dir, temp_pdf_dir)
 
-        os.makedirs(temp_pdf_dir, exist_ok=True)
-        # O diretório de upload já é o diretório atual, então passamos '.'
-        converted_pdfs_list, initial_failed_files = convert_word_to_pdf_robustly(
-            all_original_word_files, '.', temp_pdf_dir
-        )
-        final_failed_files = [f for f in all_original_word_files if os.path.join(temp_pdf_dir, os.path.splitext(f)[0] + ".pdf") not in converted_pdfs_list]
-
-    elif choice == '3': # Apenas Unir PDFs Existentes
-        all_original_pdf_files = [f for f in os.listdir('.') if f.endswith('.pdf')]
+    elif choice == '3':
+        all_original_pdf_files = [f for f in os.listdir(temp_upload_dir) if f.endswith('.pdf')]
         if not all_original_pdf_files:
-            print("Nenhum arquivo PDF válido foi encontrado. Saindo.")
+            print("Nenhum arquivo PDF válido foi carregado ou encontrado. Saindo.")
             return
-        
-        # Como os PDFs já estão no diretório de trabalho, a lista é a própria lista de arquivos
-        converted_pdfs_list = all_original_pdf_files
+        # Copia os PDFs para o diretório temporário para processamento
+        for pdf in all_original_pdf_files:
+            shutil.copy(os.path.join(temp_upload_dir, pdf), temp_pdf_dir)
+        converted_pdfs_list = [os.path.join(temp_pdf_dir, f) for f in all_original_pdf_files]
         print(f"Detectados {len(converted_pdfs_list)} PDFs para unir.")
 
-    # --- PÓS-PROCESSAMENTO: REMOVER PÁGINAS EM BRANCO DE CADA PDF INDIVIDUAL ---
     if converted_pdfs_list:
-        print("\nVerificando e removendo páginas em branco dos PDFs convertidos/existentes...")
-        pdfs_to_process = list(converted_pdfs_list)
-        converted_pdfs_list = []
-        for pdf_file in pdfs_to_process:
-            print(f"Processando '{os.path.basename(pdf_file)}' para páginas em branco...")
-            remove_blank_pages(pdf_file)
-            converted_pdfs_list.append(pdf_file)
+        print("\nVerificando e removendo páginas em branco...")
+        pdfs_in_temp = [os.path.join(temp_pdf_dir, os.path.basename(f)) for f in converted_pdfs_list]
+        for pdf_file in pdfs_in_temp:
+             if os.path.exists(pdf_file):
+                remove_blank_pages(pdf_file)
 
-    # --- Processamento de Saída com base na Escolha ---
     if converted_pdfs_list:
+        pdfs_in_temp = [os.path.join(temp_pdf_dir, os.path.basename(f)) for f in converted_pdfs_list if os.path.exists(os.path.join(temp_pdf_dir, os.path.basename(f)))]
+        
+        if not pdfs_in_temp:
+            print("\nNenhum PDF válido restante após o processamento.")
+            return
+
         print("\n--- Relatório Final ---")
-        print(f"{len(converted_pdfs_list)} PDFs prontos para processamento.")
-        if final_failed_files:
-            print(f"ATENÇÃO: {len(final_failed_files)} arquivos Word falharam na conversão:")
-            for f in final_failed_files:
-                print(f"  - {f}")
-
-        if choice == '1': # Converter e Compactar
-            zip_filename = "documentos_convertidos.zip"
-            print(f"\nCompactando {len(converted_pdfs_list)} PDFs em '{zip_filename}'...")
-            with zipfile.ZipFile(zip_filename, 'w', zipfile.ZIP_DEFLATED) as zf:
-                for pdf_file in converted_pdfs_list:
+        if choice == '1':
+            print(f"\nCompactando PDFs em '{output_filename}'...")
+            with zipfile.ZipFile(output_filename, 'w', zipfile.ZIP_DEFLATED) as zf:
+                for pdf_file in pdfs_in_temp:
                     zf.write(pdf_file, os.path.basename(pdf_file))
-            print(f"Arquivos PDF compactados com sucesso em '{zip_filename}'")
-            # O download será gerenciado pelo app_streamlit.py
+            files.download(output_filename)
 
-        elif choice == '2' or choice == '3': # Converter e Unir OU Apenas Unir
-            consolidated_pdf_filename = "documentos_unidos.pdf"
-            print(f"\nUnindo os {len(converted_pdfs_list)} PDFs em '{consolidated_pdf_filename}'...")
+        elif choice == '2' or choice == '3':
+            print(f"\nUnindo os PDFs em '{output_filename}'...")
             merger = PdfWriter_cls()
-            for pdf_file_path in sorted(converted_pdfs_list):
-                try:
-                    merger.append(pdf_file_path)
-                except Exception as e:
-                    print(f"AVISO: Não foi possível adicionar {os.path.basename(pdf_file_path)} ao PDF consolidado: {e}")
-
-            with open(consolidated_pdf_filename, "wb") as output_file:
+            for pdf_file_path in sorted(pdfs_in_temp):
+                merger.append(pdf_file_path)
+            with open(output_filename, "wb") as output_file:
                 merger.write(output_file)
             merger.close()
-            print(f"PDF consolidado '{consolidated_pdf_filename}' criado com sucesso!")
-            # O download será gerenciado pelo app_streamlit.py
+            files.download(output_filename)
 
-        elif choice == '4': # Apenas Converter (arquivos individuais)
+        elif choice == '4':
             print(f"\nConversão para PDFs individuais concluída.")
-            # O download dos arquivos individuais será gerenciado pelo app_streamlit.py
 
     else:
         print("\nNenhum PDF processado ou disponível para a operação selecionada.")
-        if choice in ['1', '2', '4'] and all_original_word_files:
-             print(f"Todos os {len(all_original_word_files)} arquivos Word falharam na conversão.")
+    
+    print("\nProcesso concluído!")
 
-    # --- Limpeza ---
-    # A limpeza será feita pelo app_streamlit.py ao fechar o TemporaryDirectory
-    print("\nProcesso concluído! Os arquivos gerados estarão disponíveis para download no app.")
-
-
-# Executa a função principal
 if __name__ == "__main__":
     main()
+
