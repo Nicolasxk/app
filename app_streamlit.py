@@ -14,30 +14,25 @@ import re
 st.set_page_config(page_title="Conversor DOC/PDF", page_icon="📄", layout="centered")
 
 st.title("📄 Conversor e Organizador de Documentos")
+st.write("Siga os 3 passos para processar seus documentos.")
 st.divider()
 
-# Upload de arquivos
-uploaded_files = st.file_uploader(
-    "Envie seus arquivos (.doc, .docx ou .pdf)",
-    type=["doc", "docx", "pdf"],
-    accept_multiple_files=True
-)
 
-# Seleção de opções
-st.subheader("Escolha as operações desejadas:")
+# --- PASSO 1: ESCOLHER A OPERAÇÃO ---
+st.subheader("1. Escolha a operação desejada")
 opcoes = {
     "1. Converter Word → PDFs Individuais e Compactar (ZIP)": "1",
     "2. Converter Word → PDFs e Unir em um Único PDF": "2",
     "3. Apenas Unir PDFs Existentes": "3",
     "4. Apenas Converter Word → PDFs Individuais (sem unir ou compactar)": "4"
 }
-
 opcao_escolhida = st.radio(
-    "Selecione uma opção:",
-    list(opcoes.keys())
+    "Selecione uma das opções:",
+    list(opcoes.keys()),
+    label_visibility="collapsed"
 )
 
-# --- NOVO: CAMPO PARA NOMEAR O ARQUIVO FINAL ---
+# --- PASSO 2: NOMEAR O ARQUIVO FINAL ---
 chosen_option_number = opcoes[opcao_escolhida]
 default_filename = ""
 if chosen_option_number == "1":
@@ -45,25 +40,37 @@ if chosen_option_number == "1":
 elif chosen_option_number in ["2", "3"]:
     default_filename = "documentos_unidos.pdf"
 
+output_filename = ""
 # O campo de nome só aparece para as opções que geram um único arquivo.
 if chosen_option_number in ["1", "2", "3"]:
+    st.subheader("2. Dê um nome ao arquivo final")
     output_filename = st.text_input(
-        "Nome do arquivo final:",
-        value=default_filename
+        "Nome do arquivo:",
+        value=default_filename,
+        label_visibility="collapsed"
     )
-else:
-    output_filename = ""
 
+# --- PASSO 3: FAZER UPLOAD DOS ARQUIVOS ---
+st.subheader("3. Envie seus arquivos")
+uploaded_files = st.file_uploader(
+    "Selecione os arquivos (.doc, .docx ou .pdf)",
+    type=["doc", "docx", "pdf"],
+    accept_multiple_files=True,
+    label_visibility="collapsed"
+)
 
+st.divider()
+
+# --- BOTÃO DE EXECUÇÃO ---
 executar = st.button("🚀 Executar Operação")
 
 if executar:
-    if not uploaded_files:
-        st.warning("Por favor, envie pelo menos um arquivo para continuar.")
-        st.stop()
-
+    # Validações antes de iniciar o processo
     if chosen_option_number in ["1", "2", "3"] and not output_filename.strip():
-        st.error("Por favor, forneça um nome para o arquivo de saída.")
+        st.error("ERRO: Por favor, forneça um nome para o arquivo de saída no Passo 2.")
+        st.stop()
+    if not uploaded_files:
+        st.warning("ATENÇÃO: Por favor, envie pelo menos um arquivo no Passo 3 para continuar.")
         st.stop()
 
     with st.spinner("Processando, aguarde..."):
@@ -123,15 +130,12 @@ if executar:
         outputs = []
 
         if chosen_option_number == "1":
-            # Opção 1: Procura pelo arquivo ZIP final com o nome fornecido.
             final_path = temp_path / output_filename
             if final_path.exists(): outputs = [final_path]
         elif chosen_option_number in ["2", "3"]:
-            # Opções 2 e 3: Procura pelo PDF unido final com o nome fornecido.
             final_path = temp_path / output_filename
             if final_path.exists(): outputs = [final_path]
         elif chosen_option_number == "4":
-            # Opção 4: Procura por todos os PDFs individuais.
             individual_pdf_dir = temp_path / "temp_pdfs_individuais"
             if individual_pdf_dir.is_dir():
                 outputs = list(individual_pdf_dir.glob("*.pdf"))
@@ -147,10 +151,8 @@ if executar:
                 b64_file = base64.b64encode(file_bytes).decode()
                 file_name = out.name
                 
-                # Gera um ID único para o link de download para evitar conflitos
                 unique_id = f"auto-download-link-{re.sub(r'[^a-zA-Z0-9]', '', file_name)}"
 
-                # JavaScript para acionar o download automático
                 js_download_code = f"""
                     <html>
                         <body>
@@ -165,7 +167,6 @@ if executar:
                 """
                 st.html(js_download_code)
 
-                # Botão de download manual como alternativa
                 st.download_button(
                     label=f"📥 Baixar {file_name} (se não iniciar)",
                     data=file_bytes,
