@@ -26,19 +26,22 @@ def initialize_app():
     print("Iniciando app, isso pode levar alguns minutos para instalar as dependências necessárias...")
     print("-" * 50)
 
-    # Instalações
+    # A instalação do LibreOffice agora é feita pelo packages.txt do Streamlit
+
     try:
-        print("Atualizando pacotes do sistema e instalando LibreOffice...")
-        subprocess.run(['sudo', 'apt-get', 'update'], check=True, capture_output=True, text=True)
-        # Adicionar opção --no-install-recommends para instalações mais leves se possível
-        subprocess.run(['sudo', 'apt-get', 'install', 'libreoffice', '-y', '--no-install-recommends'], check=True, capture_output=True, text=True)
-        print("LibreOffice instalado com sucesso.")
+        print("Instalando biblioteca 'pypdf' para manipulação de PDF...")
+        subprocess.run(['pip', 'install', 'pypdf'], check=True, capture_output=True, text=True)
+        print("pypdf instalado com sucesso.")
     except subprocess.CalledProcessError as e:
-        print(f"ERRO durante a instalação do LibreOffice: {e.stderr}")
+        print(f"ERRO durante a instalação do pypdf: {e.stderr}")
         print("Por favor, verifique a conexão com a internet ou tente novamente.")
         sys.exit(1) # Sai do script se a instalação falhar
 
-    try:
+    # Importações após a instalação para garantir que as libs estejam disponíveis
+    from pypdf import PdfWriter, PdfReader
+    print("-" * 50)
+    print("Configuração inicial concluída. Iniciando...")
+    return PdfWriter, PdfReader # Retorna as classes necessárias
         print("Instalando biblioteca 'pypdf' para manipulação de PDF...")
         subprocess.run(['pip', 'install', 'pypdf'], check=True, capture_output=True, text=True)
         print("pypdf instalado com sucesso.")
