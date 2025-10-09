@@ -2,12 +2,19 @@ import streamlit as st
 import subprocess
 import tempfile
 import os
-import io
 import shutil
 import base64
 from pathlib import Path
 
 st.set_page_config(page_title="Conversor DOC/PDF", page_icon="📄", layout="centered")
+
+def clear_file_uploader_state():
+    """
+    Callback para limpar o estado do file_uploader.
+    É chamado sempre que a operação principal é alterada.
+    """
+    if 'file_uploader' in st.session_state:
+        st.session_state['file_uploader'] = []
 
 def trigger_download(file_path):
     """
@@ -18,25 +25,22 @@ def trigger_download(file_path):
         data = f.read()
     b64 = base64.b64encode(data).decode()
     
-    # 1. Cria um link de download invisível
-    href = f'<a href="data:application/octet-stream;base64,{b64}" download="{os.path.basename(file_path)}" id="autodownload-link" style="display: none;">Link de Download</a>'
+    href = f'<a href="data:application/octet-stream;base64,{b64}" download="{os.path.basename(file_path)}" id="autodownload-link" style="display: none;">Link</a>'
     
-    # 2. Cria um script JavaScript para "clicar" nesse link
-    #    O uso de aspas triplas aqui é seguro e correto para definir um texto de múltiplas linhas.
-    js_code = f"""
-        <script>
-            setTimeout(function() {{
-                var link = document.getElementById('autodownload-link');
-                if (link) {{
-                    link.click();
-                }}
-            }}, 1000);
-        </script>
-    """
+    # Versão corrigida e mais segura do script, sem usar """
+    js_script = (
+        '<script>'
+        '    setTimeout(function() {'
+        "        var link = document.getElementById('autodownload-link');"
+        '        if (link) {'
+        '            link.click();'
+        '        }'
+        '    }, 1000);'
+        '</script>'
+    )
     
-    # 3. Renderiza ambos na página
     st.markdown(href, unsafe_allow_html=True)
-    st.html(js_code)
+    st.html(js_script)
 
 st.title("📄 Conversor e Organizador de Documentos")
 st.divider()
@@ -49,7 +53,11 @@ opcoes = {
     "3. Apenas Unir PDFs Existentes": "3",
     "4. Apenas Converter Word → PDFs Individuais (sem unir ou compactar)": "4"
 }
-chosen_option_label = st.radio("Selecione uma opção:", list(opcoes.keys()))
+chosen_option_label = st.radio(
+    "Selecione uma opção:",
+    list(opcoes.keys()),
+    on_change=clear_file_uploader_state
+)
 chosen_option_number = opcoes[chosen_option_label]
 
 # --- PASSO 2: Nomear o Arquivo ---
@@ -70,7 +78,8 @@ file_types = ["doc", "docx"] if chosen_option_number in ["1", "2", "4"] else ["p
 uploaded_files = st.file_uploader(
     f"Envie seus arquivos (.{', .'.join(file_types)})",
     type=file_types,
-    accept_multiple_files=True
+    accept_multiple_files=True,
+    key='file_uploader'
 )
 
 # --- PASSO 4: Executar ---
@@ -113,7 +122,6 @@ if executar:
         if chosen_option_number in ["1", "2", "3"]:
             input_data += output_filename + "\n"
         
-        # Envia os dados para o script e coleta toda a saída (log)
         full_log = process.communicate(input=input_data)[0]
     
     st.success("✅ Processo concluído!")
@@ -121,7 +129,6 @@ if executar:
     with st.expander("Ver logs de execução detalhados..."):
         st.text_area("Log:", value=full_log, height=300)
 
-    # Análise do log para gerar relatórios
     log_lines = full_log.splitlines()
     failed_conversion_files = []
     blank_files = []
@@ -152,7 +159,6 @@ if executar:
         st.write("Os seguintes arquivos foram descartados por estarem em branco:")
         st.json(blank_files)
 
-    # Exibição dos resultados e início do download
     st.divider()
     st.header("Resultados:")
     
