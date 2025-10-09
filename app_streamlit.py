@@ -1,0 +1,111 @@
+# app_streamlit.py
+# Interface Streamlit para o script original doc_pdf.py
+# Rodar com: streamlit run app_streamlit.py
+
+import streamlit as st
+import subprocess
+import tempfile
+import os
+import io
+from pathlib import Path
+
+st.set_page_config(page_title="Conversor DOC/PDF", page_icon="📄", layout="centered")
+
+st.title("📄 Conversor e Organizador de Documentos")
+st.divider()
+
+# Upload de arquivos
+uploaded_files = st.file_uploader(
+    "Envie seus arquivos (.doc, .docx ou .pdf)",
+    type=["doc", "docx", "pdf"],
+    accept_multiple_files=True
+)
+
+# Seleção de opções
+st.subheader("Escolha as operações desejadas:")
+opcoes = {
+    "1. Converter Word → PDFs Individuais e Compactar (ZIP)": "1",
+    "2. Converter Word → PDFs e Unir em um Único PDF": "2",
+    "3. Apenas Unir PDFs Existentes": "3",
+    "4. Apenas Converter Word → PDFs Individuais (sem unir ou compactar)": "4"
+}
+
+opcao_escolhida = st.radio(
+    "Selecione uma opção:",
+    list(opcoes.keys())
+)
+
+executar = st.button("🚀 Executar Operação")
+
+if executar:
+    if not uploaded_files:
+        st.warning("Por favor, envie pelo menos um arquivo para continuar.")
+        st.stop()
+
+    with st.spinner("Processando, aguarde..."):
+        # Criar diretório temporário
+        temp_dir = tempfile.TemporaryDirectory()
+        temp_path = Path(temp_dir.name)
+        uploaded_paths = []
+
+        for file in uploaded_files:
+            dest = temp_path / file.name
+            with open(dest, "wb") as f:
+                f.write(file.getbuffer())
+            uploaded_paths.append(dest)
+
+        # Criar cópia temporária do script original
+        script_path = Path(__file__).parent / "doc_pdf.py"
+        if not script_path.exists():
+            st.error("O arquivo doc_pdf.py não foi encontrado no diretório atual.")
+            st.stop()
+
+        # Executar o script original com subprocess
+        command = ["python", str(script_path)]
+        process = subprocess.Popen(
+            command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            cwd=temp_path
+        )
+
+        # Enviar entrada (a opção escolhida) ao script
+        stdout_buffer = io.StringIO()
+        process.stdin.write(opcoes[opcao_escolhida] + "\n")
+        process.stdin.flush()
+
+        # Capturar saída em tempo real
+        progress_placeholder = st.empty()
+        output_placeholder = st.empty()
+
+        while True:
+            line = process.stdout.readline()
+            if not line:
+                break
+            stdout_buffer.write(line)
+            output_placeholder.text_area("📜 Log de execução:", stdout_buffer.getvalue(), height=400)
+            progress_placeholder.info("Executando...")
+
+        process.wait()
+        progress_placeholder.success("✅ Processo concluído!")
+
+        # Exibir logs finais
+        st.text_area("📄 Saída completa do script:", stdout_buffer.getvalue(), height=400)
+
+        # Procurar arquivos de saída (PDF ou ZIP)
+        outputs = list(temp_path.glob("*.pdf")) + list(temp_path.glob("*.zip"))
+        if outputs:
+            st.success("Arquivos gerados com sucesso! Baixe abaixo:")
+            for out in outputs:
+                with open(out, "rb") as f:
+                    st.download_button(
+                        label=f"📥 Baixar {out.name}",
+                        data=f,
+                        file_name=out.name
+                    )
+        else:
+            st.warning("Nenhum arquivo final encontrado. Verifique os logs acima.")
+
+        temp_dir.cleanup()
