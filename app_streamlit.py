@@ -7,6 +7,7 @@ import tempfile
 import os
 import io
 import shutil
+import base64
 from pathlib import Path
 
 st.set_page_config(page_title="Conversor DOC/PDF", page_icon="📄", layout="centered")
@@ -76,8 +77,7 @@ if executar:
         process.stdin.write(opcoes[opcao_escolhida] + "\n")
         process.stdin.flush()
 
-        # --- CORREÇÃO DO LOG E CRASH ---
-        # Exibe o status fora do expander e a área de log dentro, sem recriá-la
+        # Exibe o status fora do expander e a área de log dentro
         progress_placeholder = st.empty()
         log_expander = st.expander("📜 Ver logs de execução...")
         log_text_area = log_expander.empty()
@@ -88,30 +88,65 @@ if executar:
                 break
             stdout_buffer.write(line)
             progress_placeholder.info(f"Processando... {line.strip()}")
-            # Atualiza a área de texto sem o parâmetro 'key' para evitar o erro
             log_text_area.text_area("Log:", value=stdout_buffer.getvalue(), height=300)
         
         process.wait()
         progress_placeholder.success("✅ Processo concluído!")
         
-        # --- CORREÇÃO DO DOWNLOAD ---
-        # Procura por arquivos de saída em TODAS as subpastas (recursivamente)
+        # --- LÓGICA PARA ENCONTRAR OS ARQUIVOS E INICIAR DOWNLOAD AUTOMÁTICO ---
         st.subheader("Resultados:")
-        outputs = list(temp_path.glob("**/*.pdf")) + list(temp_path.glob("**/*.zip"))
+        
+        chosen_option_number = opcoes[opcao_escolhida]
+        outputs = []
+
+        if chosen_option_number == "1":
+            # Opção 1: Procura apenas pelo arquivo ZIP final.
+            outputs = list(temp_path.glob("*.zip"))
+        elif chosen_option_number in ["2", "3"]:
+            # Opções 2 e 3: Procura apenas pelo PDF unido final.
+            merged_pdf_path = temp_path / "documentos_unidos.pdf"
+            if merged_pdf_path.exists():
+                outputs = [merged_pdf_path]
+        elif chosen_option_number == "4":
+            # Opção 4: Procura por todos os PDFs individuais na subpasta de resultados.
+            individual_pdf_dir = temp_path / "temp_pdfs_individuais"
+            if individual_pdf_dir.is_dir():
+                outputs = list(individual_pdf_dir.glob("*.pdf"))
         
         if outputs:
-            st.success("Arquivos gerados com sucesso! Baixe abaixo:")
+            st.balloons()
+            st.success("Seus arquivos estão prontos! O download iniciará automaticamente.")
+            
             for out in outputs:
-                # Garante que não estamos tentando baixar o próprio script
-                if out.name != 'doc_pdf.py':
-                    with open(out, "rb") as f:
-                        st.download_button(
-                            label=f"📥 Baixar {out.name}",
-                            data=f,
-                            file_name=out.name,
-                            # Usa o nome do arquivo como chave para garantir que cada botão seja único
-                            key=f"download_{out.name}" 
-                        )
+                with open(out, "rb") as f:
+                    file_bytes = f.read()
+                
+                b64_file = base64.b64encode(file_bytes).decode()
+                file_name = out.name
+                
+                # JavaScript para acionar o download automático
+                js_download_code = f"""
+                    <html>
+                        <body>
+                            <a href="data:application/octet-stream;base64,{b64_file}" download="{file_name}" id="auto-download-link" style="display:none;"></a>
+                            <script>
+                                setTimeout(function() {{
+                                    document.getElementById('auto-download-link').click();
+                                }}, 500);
+                            </script>
+                        </body>
+                    </html>
+                """
+                
+                st.html(js_download_code)
+
+                # Botão de download manual como alternativa
+                st.download_button(
+                    label=f"📥 Baixar {file_name} (se não iniciar)",
+                    data=file_bytes,
+                    file_name=file_name,
+                    key=f"download_{file_name}" 
+                )
         else:
             st.warning("Nenhum arquivo final encontrado. Verifique os logs acima para entender o motivo.")
         
@@ -123,3 +158,4 @@ if executar:
                 st.write("Diretório temporário não encontrado.")
 
         temp_dir.cleanup()
+
