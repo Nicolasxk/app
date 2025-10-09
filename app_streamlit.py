@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import os
 import io
+import shutil
 from pathlib import Path
 
 st.set_page_config(page_title="Conversor DOC/PDF", page_icon="📄", layout="centered")
