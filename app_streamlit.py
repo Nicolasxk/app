@@ -79,13 +79,14 @@ st.markdown("""
 
 # --- Funções Auxiliares ---
 
-def trigger_download(file_path):
-    """Gera o script para iniciar o download de um arquivo automaticamente."""
-    with open(file_path, "rb") as f:
-        data = f.read()
-    b64 = base64.b64encode(data).decode()
+def trigger_download(file_data, file_name):
+    """
+    Gera o script para iniciar o download de um arquivo automaticamente
+    a partir dos seus dados em binário.
+    """
+    b64 = base64.b64encode(file_data).decode()
     
-    href = f'<a href="data:application/octet-stream;base64,{b64}" download="{os.path.basename(file_path)}" id="autodownload-link" style="display: none;"></a>'
+    href = f'<a href="data:application/octet-stream;base64,{b64}" download="{file_name}" id="autodownload-link" style="display: none;"></a>'
     js_script = (
         '<script>'
         '    setTimeout(function() {'
@@ -124,15 +125,13 @@ def process_files(chosen_option_number, output_filename, uploaded_files):
         
         full_log = process.communicate(input=input_data)[0]
         
-        final_output_path = None
         output_data = None
         individual_files = {}
 
         if chosen_option_number in ["1", "2", "3"]:
             path_to_check = temp_path / output_filename
             if path_to_check.exists():
-                final_output_path = path_to_check
-                with open(final_output_path, "rb") as f:
+                with open(path_to_check, "rb") as f:
                     output_data = f.read()
         elif chosen_option_number == '4':
             individual_pdfs_dir = temp_path / "temp_pdfs_individuais"
@@ -233,7 +232,7 @@ elif st.session_state.page == 'results':
         if results.get('output_data'):
             st.success(f"Seu arquivo **{results['output_filename']}** está pronto!")
             st.write("O download iniciará automaticamente.")
-            trigger_download(results['output_filename'])
+            trigger_download(results['output_data'], results['output_filename'])
             st.download_button(
                 label=f"📥 Baixar '{results['output_filename']}' Manualmente",
                 data=results['output_data'],
