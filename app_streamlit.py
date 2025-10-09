@@ -1,6 +1,5 @@
 # app_streamlit.py
 # Interface Streamlit para o script original doc_pdf.py
-# Rodar com: streamlit run app_streamlit.py
 
 import streamlit as st
 import subprocess
@@ -47,15 +46,12 @@ if executar:
         # Criar diretório temporário
         temp_dir = tempfile.TemporaryDirectory()
         temp_path = Path(temp_dir.name)
-        uploaded_paths = []
 
         for file in uploaded_files:
             dest = temp_path / file.name
             with open(dest, "wb") as f:
                 f.write(file.getbuffer())
-            uploaded_paths.append(dest)
 
-        # --- INÍCIO DA CORREÇÃO ---
         # Encontre e copie o script doc_pdf.py para o diretório temporário
         source_script_path = Path(__file__).parent / "doc_pdf.py"
         if source_script_path.exists():
@@ -63,10 +59,8 @@ if executar:
         else:
             st.error("Erro crítico: O arquivo doc_pdf.py não foi encontrado no repositório.")
             st.stop()
-        # --- FIM DA CORREÇÃO ---
 
         # Executar o script original com subprocess
-        # Agora o comando pode encontrar o script porque ele está no diretório de trabalho (cwd)
         command = ["python", "doc_pdf.py"]
         process = subprocess.Popen(
             command,
@@ -74,53 +68,58 @@ if executar:
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
-            cwd=temp_path  # O diretório de trabalho continua sendo o temp_path
+            cwd=temp_path
         )
-        
 
         # Enviar entrada (a opção escolhida) ao script
         stdout_buffer = io.StringIO()
         process.stdin.write(opcoes[opcao_escolhida] + "\n")
         process.stdin.flush()
 
-        # Capturar saída em tempo real
+        # --- CORREÇÃO DO LOG E CRASH ---
+        # Exibe o status fora do expander e a área de log dentro, sem recriá-la
         progress_placeholder = st.empty()
-        output_placeholder = st.empty()
-
-        # Capturar saída em tempo real DENTRO DE UM EXPANDER
-        with st.expander("📜 Ver logs de execução em tempo real..."):
-            # 1. Crie o placeholder para a caixa de texto FORA do loop
-            log_text_area = st.empty()
-            
-            while True:
-                line = process.stdout.readline()
-                if not line:
-                    break
-                stdout_buffer.write(line)
-                log_text_area.text_area("Log:", value=stdout_buffer.getvalue(), height=300, key="log_output")
+        log_expander = st.expander("📜 Ver logs de execução...")
+        log_text_area = log_expander.empty()
+        
+        while True:
+            line = process.stdout.readline()
+            if not line:
+                break
+            stdout_buffer.write(line)
+            progress_placeholder.info(f"Processando... {line.strip()}")
+            # Atualiza a área de texto sem o parâmetro 'key' para evitar o erro
+            log_text_area.text_area("Log:", value=stdout_buffer.getvalue(), height=300)
         
         process.wait()
-        # O placeholder de progresso agora fica fora do expander, para ser sempre visível
         progress_placeholder.success("✅ Processo concluído!")
-
-        # Procurar arquivos de saída (PDF ou ZIP)
-        outputs = list(temp_path.glob("*.pdf")) + list(temp_path.glob("*.zip"))
+        
+        # --- CORREÇÃO DO DOWNLOAD ---
+        # Procura por arquivos de saída em TODAS as subpastas (recursivamente)
+        st.subheader("Resultados:")
+        outputs = list(temp_path.glob("**/*.pdf")) + list(temp_path.glob("**/*.zip"))
+        
         if outputs:
             st.success("Arquivos gerados com sucesso! Baixe abaixo:")
             for out in outputs:
-                with open(out, "rb") as f:
-                    st.download_button(
-                        label=f"📥 Baixar {out.name}",
-                        data=f,
-                        file_name=out.name
-                    )
+                # Garante que não estamos tentando baixar o próprio script
+                if out.name != 'doc_pdf.py':
+                    with open(out, "rb") as f:
+                        st.download_button(
+                            label=f"📥 Baixar {out.name}",
+                            data=f,
+                            file_name=out.name,
+                            # Usa o nome do arquivo como chave para garantir que cada botão seja único
+                            key=f"download_{out.name}" 
+                        )
         else:
-            st.warning("Nenhum arquivo final encontrado. Verifique os logs acima.")
+            st.warning("Nenhum arquivo final encontrado. Verifique os logs acima para entender o motivo.")
+        
+        # Bloco de depuração, útil para verificar o que foi criado
         with st.expander("🔍 Conteúdo do diretório de processamento (para depuração)"):
             if temp_path.exists():
-                # Lista todos os arquivos e pastas dentro do diretório temporário
                 st.write([str(p.relative_to(temp_path)) for p in temp_path.rglob("*")])
             else:
-                st.write("Diretório temporário não encontrado ou já foi removido.")
+                st.write("Diretório temporário não encontrado.")
 
         temp_dir.cleanup()
